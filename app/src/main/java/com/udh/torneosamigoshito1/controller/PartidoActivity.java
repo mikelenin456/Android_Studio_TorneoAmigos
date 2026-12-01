@@ -16,6 +16,11 @@ import java.util.ArrayList;
 import androidx.appcompat.app.AlertDialog;
 import com.udh.torneosamigoshito1.model.PartidosProgramados;
 import com.udh.torneosamigoshito1.model.ReglasPartido;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Locale;
+
+import android.content.Intent;
 
 public class PartidoActivity extends AppCompatActivity {
 
@@ -23,6 +28,10 @@ public class PartidoActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_partido);
+        androidx.activity.result.ActivityResultLauncher<String>
+                solicitarNotificaciones = registerForActivityResult(new androidx.activity.result.contract.
+                        ActivityResultContracts.RequestPermission(),concedido -> finish()
+                );
 
         Spinner local = findViewById(R.id.spLocal);
         Spinner visita = findViewById(R.id.spVisita);
@@ -78,11 +87,33 @@ public class PartidoActivity extends AppCompatActivity {
                 return;
             }
 
-            if (fecha.getText().toString().trim().isEmpty()) {
+            String fechaHora = fecha.getText().toString().trim();
+
+            if (fechaHora.isEmpty()) {
                 fecha.setError("Completa la fecha y hora");
                 fecha.requestFocus();
                 return;
             }
+
+            if (!fechaHora.matches("[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}")) {
+                fecha.setError("Usa el formato dd/MM/aaaa HH:mm");
+                fecha.requestFocus();
+                return;
+            }
+
+            SimpleDateFormat formato = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
+            formato.setLenient(false);
+
+            long inicioPartido;
+            try {
+                inicioPartido = formato.parse(fechaHora).getTime();
+            }
+            catch (ParseException e) {
+                fecha.setError("Ingresa una fecha y hora válidas");
+                fecha.requestFocus();
+                return;
+            }
+
             Equipo equipoLocal = equiposDisponibles.get(local.getSelectedItemPosition());
             Equipo equipoVisitante = equiposDisponibles.get(visita.getSelectedItemPosition());
 
@@ -112,10 +143,55 @@ public class PartidoActivity extends AppCompatActivity {
                         v.setEnabled(false);
                         AppDatabase.IO.execute(() -> {
                             try {
-                                AppDatabase.getInstance(this).partidoDao().insertar(partido);
+                                long idInsertado = AppDatabase.getInstance(this)
+                                        .partidoDao().insertar(partido);
+
+                                long ahora = System.currentTimeMillis();
+                                if (inicioPartido > ahora) {
+                                    int partidoId = (int) idInsertado;
+                                    long horaAviso = inicioPartido;
+
+                                    Intent aviso = new Intent(this, AvisoPartidos.class);
+                                    aviso.putExtra(AvisoPartidos.EXTRA_PARTIDO_ID, partidoId);
+                                    aviso.putExtra(AvisoPartidos.EXTRA_MENSAJE,
+                                            equipoLocal.getNombre() + " vs. " + equipoVisitante.getNombre()
+                                                    + "\nCancha: " + partido.cancha
+                                                    + "\nFecha y hora: " + partido.fechaHora);
+
+                                    android.app.PendingIntent avisoPendiente =
+                                            android.app.PendingIntent.getBroadcast(
+                                                    this, partidoId, aviso,
+                                                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                                                            | android.app.PendingIntent.FLAG_IMMUTABLE
+                                            );
+
+                                    android.app.AlarmManager alarmas =
+                                            getSystemService(android.app.AlarmManager.class);
+                                    if (android.os.Build.VERSION.SDK_INT < 31 || alarmas.canScheduleExactAlarms()) {
+                                        alarmas.setExactAndAllowWhileIdle(
+                                                android.app.AlarmManager.RTC_WAKEUP,
+                                                horaAviso,
+                                                avisoPendiente
+                                        );
+                                    } else {
+                                        alarmas.setAndAllowWhileIdle(
+                                                android.app.AlarmManager.RTC_WAKEUP,
+                                                horaAviso,
+                                                avisoPendiente
+                                        );
+                                    }
+                                }
                                 runOnUiThread(() -> {
                                     Toast.makeText(this, "Partido guardado", Toast.LENGTH_SHORT).show();
-                                    finish();
+                                    if (inicioPartido > System.currentTimeMillis()
+                                            && android.os.Build.VERSION.SDK_INT >= 33
+                                            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                        solicitarNotificaciones.launch(
+                                                android.Manifest.permission.POST_NOTIFICATIONS);
+                                    } else {
+                                        finish();
+                                    }
                                 });
                             } catch (RuntimeException e) {
                                 runOnUiThread(() -> {

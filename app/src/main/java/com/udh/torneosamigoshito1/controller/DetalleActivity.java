@@ -20,6 +20,11 @@ import androidx.appcompat.app.AlertDialog;
 import android.widget.EditText;
 import com.udh.torneosamigoshito1.model.Jugador;
 
+import com.udh.torneosamigoshito1.model.Equipo;
+import com.udh.torneosamigoshito1.model.EstadisticaJugador;
+import com.udh.torneosamigoshito1.model.PartidosProgramados;
+import java.util.HashMap;
+
 public class DetalleActivity extends AppCompatActivity {
 
     @Override
@@ -199,7 +204,8 @@ public class DetalleActivity extends AppCompatActivity {
                     if (nombres.length == 0) {
                         dialogo.setMessage("Este equipo aun no tiene jugadores");
                     } else {
-                        dialogo.setItems(nombres, null);
+                        dialogo.setItems(nombres, (ventana, indice) ->
+                                mostrarHistorialJugador(jugadores.get(indice)));
                     }
 
                     dialogo.show();
@@ -207,6 +213,63 @@ public class DetalleActivity extends AppCompatActivity {
             } catch (RuntimeException e) {
                 runOnUiThread(() -> Toast.makeText(this,
                         "No se pudieron cargar los jugadores", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+    private void mostrarHistorialJugador(Jugador jugador) {
+        AppDatabase.IO.execute(() -> {
+            try {
+                AppDatabase db = AppDatabase.getInstance(this);
+
+                HashMap<Integer, Integer> golesPorPartido = new HashMap<>();
+                for (EstadisticaJugador estadistica :
+                        db.estadisticaJugadorDao().listarPorJugador(jugador.id)) {
+                    golesPorPartido.put(estadistica.partidoId, estadistica.goles);
+                }
+
+                HashMap<Integer, String> nombres = new HashMap<>();
+                for (Equipo equipo : db.equipoDao().listar()) {
+                    nombres.put(equipo.id, equipo.getNombre());
+                }
+
+                int totalPartidos = 0;
+                int totalGoles = 0;
+                StringBuilder encuentros = new StringBuilder();
+
+                for (PartidosProgramados partido : db.partidoDao().listar()) {
+                    Integer goles = golesPorPartido.get(partido.id);
+                    if (goles == null) {
+                        continue;
+                    }
+
+                    String local = nombres.get(partido.localId);
+                    String visitante = nombres.get(partido.visitanteId);
+
+                    totalPartidos++;
+                    totalGoles += goles;
+                    encuentros.append("\n\n")
+                            .append(local == null ? "Equipo eliminado" : local)
+                            .append(" vs. ")
+                            .append(visitante == null ? "Equipo eliminado" : visitante)
+                            .append("\nFecha y hora: ").append(partido.fechaHora)
+                            .append("\nGoles anotados: ").append(goles);
+                }
+
+                String mensaje = totalPartidos == 0
+                        ? "Este jugador aún no tiene participaciones registradas."
+                        : "Partidos jugados: " + totalPartidos
+                          + "\nGoles anotados: " + totalGoles
+                          + encuentros.toString();
+
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Historial de " + jugador.nombre)
+                        .setMessage(mensaje)
+                        .setPositiveButton("Cerrar", null)
+                        .show());
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "No se pudo cargar el historial del jugador",
+                        Toast.LENGTH_SHORT).show());
             }
         });
     }

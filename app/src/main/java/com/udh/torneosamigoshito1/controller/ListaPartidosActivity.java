@@ -41,21 +41,22 @@ public class ListaPartidosActivity extends AppCompatActivity {
                 }
 
                 ArrayList<String> resumenes = new ArrayList<>();
-                java.util.List<PartidosProgramados> partidos = db.partidoDao().listar();
-                for (PartidosProgramados partido : partidos){
+                ArrayList<PartidosProgramados> partidosVisibles = new ArrayList<>();
+
+                for (PartidosProgramados partido : db.partidoDao().listar()) {
                     String local = nombres.get(partido.localId);
                     String visitante = nombres.get(partido.visitanteId);
 
-                    if (local == null) {
-                        local = "Equipo eliminado";
+                    if (local == null || visitante == null) {
+                        continue;
                     }
-                    if (visitante == null) {
-                        visitante = "Equipo eliminado";
-                    }
+
                     String resultado = "Sin resultado";
                     if (partido.golesLocal != null && partido.golesVisitante != null) {
                         resultado = partido.golesLocal + " - " + partido.golesVisitante;
                     }
+
+                    partidosVisibles.add(partido);
                     resumenes.add(local + " vs. " + visitante
                             + "\nCancha: " + partido.cancha
                             + "\nFecha y hora: " + partido.fechaHora
@@ -64,7 +65,7 @@ public class ListaPartidosActivity extends AppCompatActivity {
 
                 runOnUiThread(() -> {
                     lista.setAdapter(new PartidoAdapter(resumenes, posicion -> {
-                        PartidosProgramados partido = partidos.get(posicion);
+                        PartidosProgramados partido = partidosVisibles.get(posicion);
                         mostrarDialogoResultado(partido);
                     }));
                     if (resumenes.isEmpty()) {
@@ -104,6 +105,7 @@ public class ListaPartidosActivity extends AppCompatActivity {
                 .setTitle("Registrar resultado")
                 .setView(campos)
                 .setNegativeButton("Cerrar", null)
+                .setNeutralButton("Estadísticas", (ventana, opcion) -> elegirJugador(partido))
                 .setPositiveButton("Guardar", null)
                 .show();
 
@@ -130,7 +132,43 @@ public class ListaPartidosActivity extends AppCompatActivity {
 
             AppDatabase.IO.execute(() -> {
                 try {
-                    int actualizados = AppDatabase.getInstance(this).partidoDao()
+                    AppDatabase db = AppDatabase.getInstance(this);
+
+                    HashMap<Integer, Integer> golesPorJugador = new HashMap<>();
+                    for (var estadistica : db.estadisticaJugadorDao()
+                            .listarPorPartido(partido.id)) {
+                        golesPorJugador.put(estadistica.jugadorId, estadistica.goles);
+                    }
+
+                    long golesAsignadosLocal = 0;
+                    for (var jugador : db.jugadorDao().listarPorEquipo(partido.localId)) {
+                        Integer goles = golesPorJugador.get(jugador.id);
+                        golesAsignadosLocal += goles == null ? 0 : goles;
+                    }
+
+                    long golesAsignadosVisitante = 0;
+                    for (var jugador : db.jugadorDao().listarPorEquipo(partido.visitanteId)) {
+                        Integer goles = golesPorJugador.get(jugador.id);
+                        golesAsignadosVisitante += goles == null ? 0 : goles;
+                    }
+
+                    boolean localInsuficiente = local < golesAsignadosLocal;
+                    boolean visitanteInsuficiente = visitante < golesAsignadosVisitante;
+
+                    if (localInsuficiente || visitanteInsuficiente) {
+                        runOnUiThread(() -> {
+                            boton.setEnabled(true);
+                            if (localInsuficiente) {
+                                golesLocal.setError("El equipo local ya tiene más goles asignados");
+                            }
+                            if (visitanteInsuficiente) {
+                                golesVisitante.setError("El visitante ya tiene más goles asignados");
+                            }
+                        });
+                        return;
+                    }
+
+                    int actualizados = db.partidoDao()
                             .guardarResultado(partido.id, local, visitante);
 
                     runOnUiThread(() -> {
@@ -151,5 +189,123 @@ public class ListaPartidosActivity extends AppCompatActivity {
             });
         });
 
+    }
+    private void elegirJugador(PartidosProgramados partido) {
+        if (partido.golesLocal == null || partido.golesVisitante == null) {
+            Toast.makeText(this, "Guarda primero el marcador del partido",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        AppDatabase.IO.execute(() -> {
+            try {
+                AppDatabase db = AppDatabase.getInstance(this);
+                ArrayList<com.udh.torneosamigoshito1.model.Jugador> jugadores = new ArrayList<>();
+                jugadores.addAll(db.jugadorDao().listarPorEquipo(partido.localId));
+                jugadores.addAll(db.jugadorDao().listarPorEquipo(partido.visitanteId));
+
+                String[] opciones = new String[jugadores.size()];
+                for (int i = 0; i < jugadores.size(); i++) {
+                    com.udh.torneosamigoshito1.model.Jugador jugador = jugadores.get(i);
+                    String lado = jugador.equipoId == partido.localId ? "Local" : "Visitante";
+                    opciones[i] = jugador.nombre + " (" + lado + ")";
+                }
+
+                runOnUiThread(() -> {
+                    if (jugadores.isEmpty()) {
+                        Toast.makeText(this, "Agrega jugadores a los equipos del partido",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    new AlertDialog.Builder(this)
+                            .setTitle("Selecciona un jugador")
+                            .setItems(opciones, (dialogo, indice) ->
+                                    registrarGolesJugador(partido, jugadores.get(indice)))
+                            .setNegativeButton("Cerrar", null)
+                            .show();
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> Toast.makeText(this, "No se pudieron cargar los jugadores",
+                        Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void registrarGolesJugador(
+            PartidosProgramados partido, com.udh.torneosamigoshito1.model.Jugador jugador) {
+
+        EditText campoGoles = new EditText(this);
+        campoGoles.setHint("Goles anotados. Escribe 0 si no anotó");
+        campoGoles.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        AlertDialog dialogo = new AlertDialog.Builder(this)
+                .setTitle(jugador.nombre)
+                .setView(campoGoles)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", null)
+                .show();
+
+        dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(boton -> {
+            int goles;
+            try {
+                goles = Integer.parseInt(campoGoles.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                campoGoles.setError("Ingresa la cantidad de goles");
+                return;
+            }
+
+            int maximo = jugador.equipoId == partido.localId
+                    ? partido.golesLocal : partido.golesVisitante;
+
+            if (goles < 0 || goles > maximo) {
+                campoGoles.setError("Ingresa un valor entre 0 y " + maximo);
+                return;
+            }
+
+            boton.setEnabled(false);
+            AppDatabase.IO.execute(() -> {
+                try {
+                    AppDatabase db = AppDatabase.getInstance(this);
+                    var estadisticasDao = db.estadisticaJugadorDao();
+
+                    java.util.HashSet<Integer> idsDelEquipo = new java.util.HashSet<>();
+                    for (var compañero : db.jugadorDao().listarPorEquipo(jugador.equipoId)) {
+                        idsDelEquipo.add(compañero.id);
+                    }
+
+                    long golesDeOtros = 0;
+                    for (var estadistica : estadisticasDao.listarPorPartido(partido.id)) {
+                        if (estadistica.jugadorId != jugador.id
+                                && idsDelEquipo.contains(estadistica.jugadorId)) {
+                            golesDeOtros += estadistica.goles;
+                        }
+                    }
+
+                    if (golesDeOtros + goles > maximo) {
+                        runOnUiThread(() -> {
+                            boton.setEnabled(true);
+                            campoGoles.setError(
+                                    "La suma de goles del equipo supera el marcador");
+                        });
+                        return;
+                    }
+
+                    estadisticasDao.guardar(
+                            new com.udh.torneosamigoshito1.model.EstadisticaJugador(
+                                    partido.id, jugador.id, goles));
+                    runOnUiThread(() -> {
+                        dialogo.dismiss();
+                        Toast.makeText(this, "Estadística guardada", Toast.LENGTH_SHORT).show();
+                    });
+                } catch (RuntimeException e) {
+                    runOnUiThread(() -> {
+                        boton.setEnabled(true);
+                        Toast.makeText(this, "No se pudo guardar la estadística",
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }
+            });
+        });
     }
 }

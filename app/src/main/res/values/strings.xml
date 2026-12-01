@@ -17,7 +17,6 @@
     <string name="equipo_visitante">Equipo visitante</string>
     <string name="cancha_lugar">Cancha o lugar</string>
     <string name="fecha_hora_partido">Fecha y hora: 10/11/2026 15:00</string>
-    <string name="partido_amistoso">Partido amistoso</string>
     <string name="guardar_equipo">Guardar equipo</string>
     <string name="btn_lista_partidos">Ver partidos programados</string>
 </resources>

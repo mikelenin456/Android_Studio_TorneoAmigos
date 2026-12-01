@@ -40,7 +40,6 @@ public class EquipoAdapter extends RecyclerView.Adapter<EquipoAdapter.EquipoView
     public void onBindViewHolder(EquipoViewHolder holder, int posicion) {
         Equipo equipo = equipos.get(posicion);
         holder.nombre.setText(equipo.getNombre());
-        holder.categoria.setText(equipo.getCategoria());
         holder.itemView.setOnClickListener(v -> alPulsar.abrir(equipo));
     }
 
@@ -51,12 +50,10 @@ public class EquipoAdapter extends RecyclerView.Adapter<EquipoAdapter.EquipoView
 
     static class EquipoViewHolder extends RecyclerView.ViewHolder {
         TextView nombre;
-        TextView categoria;
 
         EquipoViewHolder(View fila) {
             super(fila);
             nombre = fila.findViewById(R.id.tvNombreEquipo);
-            categoria = fila.findViewById(R.id.tvCategoriaEquipo);
         }
     }
 }

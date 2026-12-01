@@ -62,13 +62,6 @@
             android:inputType="text"
             android:layout_marginTop="12dp" />
 
-        <Switch
-            android:id="@+id/swAmistoso"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/partido_amistoso"
-            android:layout_marginTop="16dp" />
-
         <Button
             android:id="@+id/btnValidarPartido"
             android:layout_width="match_parent"

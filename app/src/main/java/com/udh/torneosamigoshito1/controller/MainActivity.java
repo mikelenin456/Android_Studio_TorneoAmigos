@@ -11,9 +11,6 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-import android.view.Menu;
-import android.view.MenuItem;
-
 public class MainActivity extends AppCompatActivity {
 
     @Override
@@ -44,30 +41,15 @@ public class MainActivity extends AppCompatActivity {
             startActivity(intento);
         });
 
+        findViewById(R.id.btnTablaPosiciones).setOnClickListener(v -> {
+            Intent intento = new Intent(MainActivity.this, TablaPosicionesActivity.class);
+            startActivity(intento);
+        });
+
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
-    }
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.menu_principal, menu);
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.menuEquipo) {
-            startActivity(new Intent(this, EquipoActivity.class));
-            return true;
-        }
-
-        if (item.getItemId() == R.id.menuLista) {
-            startActivity(new Intent(this, ListaActivity.class));
-            return true;
-        }
-
-        return super.onOptionsItemSelected(item);
     }
 }

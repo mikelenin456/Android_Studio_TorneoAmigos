@@ -1,10 +1,8 @@
 package com.udh.torneosamigoshito1.controller;
 
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.Spinner;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -22,22 +20,7 @@ public class EquipoActivity extends AppCompatActivity {
 
         EditText nombre = findViewById(R.id.etNombre);
         EditText delegado = findViewById(R.id.etDelegado);
-        Spinner categoria = findViewById(R.id.spCategoria);
         CheckBox confirmar = findViewById(R.id.cbConfirmar);
-
-        String[] categorias = {"Libre", "Juvenil", "Máster"};
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_spinner_item,
-                categorias
-        );
-
-        adapter.setDropDownViewResource(
-                android.R.layout.simple_spinner_dropdown_item
-        );
-
-        categoria.setAdapter(adapter);
 
         int equipoId = getIntent().getIntExtra("equipoId", -1);
 
@@ -45,10 +28,6 @@ public class EquipoActivity extends AppCompatActivity {
             nombre.setText(getIntent().getStringExtra("nombre"));
             delegado.setText(getIntent().getStringExtra("delegado"));
 
-            int posicion = adapter.getPosition(getIntent().getStringExtra("categoria"));
-            if (posicion >= 0) {
-                categoria.setSelection(posicion);
-            }
         }
 
         findViewById(R.id.btnValidarEquipo).setOnClickListener(v -> {
@@ -75,7 +54,7 @@ public class EquipoActivity extends AppCompatActivity {
             }
             Equipo equipo = new Equipo(
                     nombre.getText().toString().trim(),
-                    categoria.getSelectedItem().toString(),
+                    getIntent().hasExtra("categoria") ? getIntent().getStringExtra("categoria") : "",
                     delegado.getText().toString().trim()
             );
 
